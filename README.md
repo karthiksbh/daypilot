@@ -234,7 +234,7 @@ The workers are set up to pick up the same unfinished runs, the way a redelivere
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Short version: `uv sync`, `docker compose up -d db redis`, `uv run pytest`. CI runs lint, a migration check and 133 tests. Tests never call Claude, Telegram or Google; those are faked at the HTTP layer.
+See [CONTRIBUTING.md](CONTRIBUTING.md). Short version: `uv sync`, `docker compose up -d db redis`, `uv run pytest`. CI runs lint, a migration check and 135 tests. Tests never call Claude, Telegram or Google; those are faked at the HTTP layer.
 
 ## License
 

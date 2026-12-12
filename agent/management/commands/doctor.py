@@ -12,8 +12,10 @@ from django.db import connection
 from django.db.migrations.executor import MigrationExecutor
 
 from bot import client as telegram
+from calendars import google
 from calendars.models import GoogleCredential
 from config.celery import app
+from providers import ProviderError
 
 type Check = tuple[str, Callable[[], str]]  # (name, run) where run returns a detail or raises
 
@@ -98,6 +100,14 @@ def _google() -> str:
     if not settings.GOOGLE_CLIENT_ID:
         return "not configured (optional; uses the built-in calendar)"
     Fernet(settings.TOKEN_ENCRYPTION_KEY)  # raises if the key is missing or malformed
+    # Counting rows isn't enough: Google expires tokens on its side (after 7 days for apps
+    # in Testing mode), so ask it. A rejected token is marked revoked and counted below.
+    for credential in GoogleCredential.objects.filter(revoked_at__isnull=True):
+        try:
+            google.GoogleSession(credential).verify()
+        except ProviderError:
+            if credential.revoked_at is None:
+                raise  # not a revocation: Google is unreachable or the client is misconfigured
     accounts = GoogleCredential.objects.filter(revoked_at__isnull=True).count()
     revoked = GoogleCredential.objects.filter(revoked_at__isnull=False).count()
     detail = f"configured, {accounts} account(s) connected"

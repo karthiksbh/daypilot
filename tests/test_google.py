@@ -402,3 +402,34 @@ def test_mail_requires_gmail_scopes(connected: GoogleCredential, fake_google) ->
 
     with pytest.raises(ProviderError, match="Gmail access wasn't granted"):
         mail_for(connected.user)
+
+
+def test_doctor_asks_google_instead_of_trusting_a_fresh_looking_token(
+    connected: GoogleCredential, fake_google
+) -> None:
+    from agent.management.commands import doctor
+
+    assert doctor._google() == "configured, 1 account(s) connected"
+    assert ("POST", "/token", mock.ANY) in fake_google.requests  # checked with Google
+
+    fake_google.revoked = True  # Google expired it; the stored token still looks valid
+    with pytest.raises(doctor.Problem, match="1 revoked"):
+        doctor._google()
+
+    connected.refresh_from_db()
+    assert connected.revoked_at is not None  # the agent now asks for /connect too
+
+
+def test_doctor_reports_google_errors_that_are_not_revocations(
+    connected: GoogleCredential, fake_google
+) -> None:
+    from agent.management.commands import doctor
+
+    with (
+        mock.patch.object(google, "_post_form", return_value=(401, {"error": "invalid_client"})),
+        pytest.raises(ProviderError, match="invalid_client"),
+    ):
+        doctor._google()
+
+    connected.refresh_from_db()
+    assert connected.revoked_at is None  # a bad client secret isn't the user's to fix

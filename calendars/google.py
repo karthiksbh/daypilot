@@ -175,6 +175,15 @@ class GoogleSession:
             token = self._access_token(force=True)
             return _call(method, url, token=token, params=params, body=body)
 
+    def verify(self) -> None:
+        """Refreshes the access token now, so a revoked connection is found and recorded.
+
+        Raises:
+            ProviderError: Google rejected the refresh token (`revoked_at` is then set)
+                or couldn't be reached.
+        """
+        self._access_token(force=True)
+
     def _access_token(self, *, force: bool = False) -> str:
         c = self.credential
         if c.revoked_at:
