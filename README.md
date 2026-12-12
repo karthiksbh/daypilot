@@ -45,7 +45,7 @@ Self-hosted and open source: it runs on your computer, with your own Telegram bo
 ## Quick start
 
 ```bash
-git clone https://github.com/YOUR-USERNAME/daypilot.git
+git clone https://github.com/karthiksbh/daypilot.git
 cd daypilot
 ./daypilot setup
 ./daypilot start
