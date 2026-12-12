@@ -16,9 +16,10 @@ class Command(BaseCommand):
     def handle(self, *args: Any, **options: Any) -> None:
         if not settings.TELEGRAM_BOT_TOKEN:
             raise CommandError("TELEGRAM_BOT_TOKEN is empty; run ./daypilot setup")
+        if settings.TELEGRAM_MODE == "webhook":  # polling would delete the webhook
+            raise CommandError("TELEGRAM_MODE is webhook; run ./daypilot polling to switch back")
         client.call("deleteWebhook", {})  # polling and a webhook can't be active together
-        commands = [{"command": c, "description": d} for c, d in handlers.COMMANDS.items()]
-        client.call("setMyCommands", {"commands": commands})  # the menu next to the text box
+        handlers.publish_commands()
         me = client.call("getMe", {})
         self.stdout.write(f"Polling as @{me['username']}. Ctrl+C to stop.")
         offset = 0

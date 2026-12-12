@@ -22,6 +22,16 @@ require_running() {
     || { echo "DayPilot isn't running. Run ./daypilot start first."; exit 1; }
 }
 
+# Starts or updates the containers. In webhook mode the polling service stays off:
+# polling would delete the webhook.
+up() {
+  if grep -qx 'TELEGRAM_MODE=webhook' .env 2>/dev/null; then
+    docker compose up -d --build --scale telegram=0 "$@"
+  else
+    docker compose up -d --build "$@"
+  fi
+}
+
 case "${1:-help}" in
   setup)
     echo "Building DayPilot (the first time takes a minute or two)…"
@@ -30,7 +40,7 @@ case "${1:-help}" in
     ;;
   start)
     require_env
-    docker compose up -d --build
+    up
     echo "DayPilot is running. Message your bot on Telegram."
     echo "Check everything with: ./daypilot doctor"
     ;;
@@ -39,7 +49,7 @@ case "${1:-help}" in
     ;;
   restart)
     require_env
-    docker compose up -d --build --force-recreate
+    up --force-recreate
     ;;
   status)
     docker compose ps
@@ -74,7 +84,21 @@ case "${1:-help}" in
     ;;
   update)
     git pull --ff-only
-    docker compose up -d --build
+    up
+    ;;
+  webhook)
+    require_env
+    [[ -n "${2:-}" ]] || { echo "Usage: ./daypilot webhook https://your-domain"; exit 1; }
+    docker compose run --rm --no-deps web python scripts/setup.py webhook "$2"
+    up --force-recreate
+    docker compose exec web python manage.py telegram_webhook
+    echo "Check it with: ./daypilot doctor"
+    ;;
+  polling)
+    require_env
+    docker compose run --rm --no-deps web python scripts/setup.py polling
+    up --force-recreate
+    echo "Polling again; the bot works without a public address."
     ;;
   *)
     cat <<'USAGE'
@@ -92,6 +116,8 @@ Usage: ./daypilot <command>
   stats     Usage report: messages, success rate, cost, approvals (--days 7)
   crash-test  Kill workers at random mid-work; verify no duplicates or lost work (free)
   update    Pull the latest version and restart
+  webhook   Receive Telegram messages on a server: ./daypilot webhook https://your-domain
+  polling   Go back to polling (the default; no public address needed)
 USAGE
     ;;
 esac

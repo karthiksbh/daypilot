@@ -34,7 +34,7 @@ _HELP: Final = (
     "Commands:\n{commands}\n\n"
     "I never change your calendar or send an email without your approval."
 )
-# Shown in Telegram's command menu (see telegram_poll) and in /help.
+# Shown in Telegram's command menu (see publish_commands) and in /help.
 COMMANDS: Final = {
     "today": "Your open commitments",
     "connect": "Link Google Calendar and Gmail",
@@ -44,6 +44,12 @@ COMMANDS: Final = {
     "hours": "Set working hours, e.g. /hours 9-18",
     "help": "What I can do",
 }
+
+
+def publish_commands() -> None:
+    """Sets the command menu next to Telegram's text box."""
+    commands = [{"command": c, "description": d} for c, d in COMMANDS.items()]
+    client.call("setMyCommands", {"commands": commands})
 
 
 def handle(update: dict[str, Any]) -> None:

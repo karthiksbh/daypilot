@@ -61,7 +61,7 @@ services:
     command: celery -A config beat -l info --schedule /tmp/celerybeat-schedule
 
   # Receives Telegram messages by polling, so no public URL is needed.
-  # For webhook mode on a server, see "Running on a server" in the README.
+  # ./daypilot webhook turns it off on a server; see "Running on a server" in the README.
   telegram:
     <<: *app
     command: python manage.py telegram_poll

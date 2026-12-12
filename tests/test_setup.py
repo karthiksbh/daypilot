@@ -89,3 +89,65 @@ def test_settings_and_unknown_commands(asha: User) -> None:
     assert "Google: not connected" in _command(asha, "/settings")
     assert "/timezone" in _command(asha, "/help@daypilot_bot")
     assert "don't know that command" in _command(asha, "/launch")
+
+
+def test_webhook_mode_serves_the_public_address_without_debug_pages() -> None:
+    values = {"DEBUG": "true", "PUBLIC_BASE_URL": "http://localhost:8000"}
+
+    setup.use_webhook(values, " https://daypilot.example.com/ ")
+
+    assert values["TELEGRAM_MODE"] == "webhook"
+    assert values["PUBLIC_BASE_URL"] == "https://daypilot.example.com"
+    assert values["ALLOWED_HOSTS"] == "localhost,127.0.0.1,daypilot.example.com"
+    assert "DEBUG" not in values
+    assert len(values["TELEGRAM_WEBHOOK_SECRET"]) > 30
+
+
+def test_webhook_mode_keeps_an_existing_secret_and_rejects_bad_addresses() -> None:
+    values = {"TELEGRAM_WEBHOOK_SECRET": "already-set"}
+
+    setup.use_webhook(values, "https://daypilot.example.com")
+
+    assert values["TELEGRAM_WEBHOOK_SECRET"] == "already-set"  # Telegram has this one registered
+    for bad in ("http://daypilot.example.com", "daypilot.example.com", "https://x.com/bot"):
+        with pytest.raises(ValueError):
+            setup.use_webhook({}, bad)
+
+
+def test_polling_mode_goes_back_to_localhost() -> None:
+    values: dict[str, str] = {}
+    setup.use_webhook(values, "https://daypilot.example.com")
+
+    setup.use_polling(values)
+
+    assert values["TELEGRAM_MODE"] == "polling"
+    assert values["PUBLIC_BASE_URL"] == "http://localhost:8000"
+    assert "ALLOWED_HOSTS" not in values  # the localhost-only default applies again
+
+
+def test_switching_mode_saves_env_and_says_to_move_the_google_redirect(tmp_path, capsys) -> None:
+    env = tmp_path / ".env"
+    env.write_text("GOOGLE_CLIENT_ID=abc\nTELEGRAM_BOT_TOKEN=123:abc\n")
+    with mock.patch.object(setup, "ENV_PATH", env):
+        assert setup.switch_mode(["webhook", "https://daypilot.example.com"]) == 0
+        assert setup.switch_mode(["webhook", "http://insecure.example.com"]) == 1
+        assert setup.switch_mode(["sideways"]) == 1
+
+    saved = setup.parse_env(env.read_text())
+    assert saved["TELEGRAM_MODE"] == "webhook"
+    assert saved["TELEGRAM_BOT_TOKEN"] == "123:abc"
+    assert "https://daypilot.example.com/google/callback" in capsys.readouterr().out
+
+
+def test_wizard_does_not_poll_telegram_in_webhook_mode() -> None:
+    values = {"TELEGRAM_MODE": "webhook", "TELEGRAM_BOT_TOKEN": "123:abc"}
+    answers = iter(["", "42", ""])  # keep the token, type an id, nobody else
+    with (
+        mock.patch.object(setup, "telegram", return_value={"username": "daypilot_bot"}),
+        mock.patch.object(setup, "wait_for_first_message") as wait,
+        mock.patch.object(setup, "ask", side_effect=lambda *a, **k: next(answers) or a[1]),
+    ):
+        setup.setup_telegram(values)
+
+    wait.assert_not_called()  # getUpdates would remove the registered webhook
+    assert values["TELEGRAM_ALLOWED_USER_IDS"] == "42"

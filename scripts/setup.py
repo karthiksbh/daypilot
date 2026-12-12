@@ -3,6 +3,9 @@
 Run it with `./daypilot setup`. It's safe to run again: existing values are
 offered as defaults, and the token encryption key is never replaced (that would
 disconnect every linked Google account).
+
+`./daypilot webhook URL` and `./daypilot polling` also use this script, to switch
+how Telegram delivers messages (`setup.py webhook URL` / `setup.py polling`).
 """
 
 import getpass
@@ -11,6 +14,7 @@ import os
 import secrets
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Final
@@ -39,6 +43,10 @@ TEMPLATE: Final = [
     ("", "TELEGRAM_BOT_TOKEN"),
     ("", "TELEGRAM_ALLOWED_USER_IDS"),
     ("", None),
+    ("# How Telegram delivers messages: polling, or webhook (./daypilot webhook URL).", None),
+    ("", "TELEGRAM_MODE"),
+    ("", "TELEGRAM_WEBHOOK_SECRET"),
+    ("", None),
     ("# Timezone for new users (each user can change theirs with /timezone).", None),
     ("", "DEFAULT_TIMEZONE"),
     ("", None),
@@ -59,6 +67,7 @@ DEFAULTS: Final = {
     "AGENT_MODEL": "claude-opus-5-5",
     "AGENT_EFFORT": "medium",
     "DAILY_SPEND_LIMIT_USD": "1.00",
+    "TELEGRAM_MODE": "polling",
     "PUBLIC_BASE_URL": "http://localhost:8000",
     "DATABASE_URL": "postgres://daypilot:daypilot@localhost:5433/daypilot",
     "REDIS_URL": "redis://localhost:6380/0",
@@ -204,15 +213,17 @@ def setup_telegram(values: dict[str, str]) -> None:
     allowed = [i for i in values.get("TELEGRAM_ALLOWED_USER_IDS", "").split(",") if i]
     if allowed and ask("Keep the current allowed users? (Y/n)", "y").lower().startswith("y"):
         return
-    print(f"\nNow open https://t.me/{bot['username']} and send it any message (e.g. /start).")
-    print("Waiting for your message (up to 2 minutes)…")
-    sender = wait_for_first_message(token)
+    sender = None
+    if values.get("TELEGRAM_MODE") != "webhook":  # reading updates would remove the webhook
+        print(f"\nNow open https://t.me/{bot['username']} and send it any message (e.g. /start).")
+        print("Waiting for your message (up to 2 minutes)…")
+        sender = wait_for_first_message(token)
     if sender:
         name = " ".join(filter(None, [sender.get("first_name"), sender.get("last_name")]))
         print(f"Got it: {name} (id {sender['id']}).")
         allowed = [str(sender["id"])]
     else:
-        print("No message arrived. Get your id from @userinfobot and type it here.")
+        print("Get your Telegram id from @userinfobot and type it here.")
         allowed = [ask("Your Telegram user id")]
     more = ask("Ids of anyone else who may use this bot, comma-separated (Enter for none)", "")
     allowed += [i.strip() for i in more.split(",") if i.strip().isdigit()]
@@ -261,7 +272,62 @@ def fill_generated(values: dict[str, str]) -> None:
         values["TOKEN_ENCRYPTION_KEY"] = Fernet.generate_key().decode()
 
 
+# --- Telegram delivery mode ------------------------------------------------------
+
+
+def use_webhook(values: dict[str, str], base_url: str) -> None:
+    """Configures .env for a server that Telegram calls at https://<host>/telegram/webhook."""
+    url = urllib.parse.urlsplit(base_url.strip())
+    if url.scheme != "https" or not url.hostname:
+        raise ValueError("Telegram only calls https URLs, e.g. https://daypilot.example.com")
+    if url.path.strip("/") or url.query:
+        raise ValueError("Use the bare address without a path, e.g. https://daypilot.example.com")
+    values["TELEGRAM_MODE"] = "webhook"
+    values["PUBLIC_BASE_URL"] = f"https://{url.netloc}"
+    values["ALLOWED_HOSTS"] = f"localhost,127.0.0.1,{url.hostname}"
+    values.pop("DEBUG", None)  # never show debug pages on a public server
+    if not values.get("TELEGRAM_WEBHOOK_SECRET"):
+        values["TELEGRAM_WEBHOOK_SECRET"] = secrets.token_urlsafe(32)
+
+
+def use_polling(values: dict[str, str]) -> None:
+    """Configures .env for polling from this machine; no public address needed."""
+    values["TELEGRAM_MODE"] = "polling"
+    values["PUBLIC_BASE_URL"] = DEFAULTS["PUBLIC_BASE_URL"]
+    values.pop("ALLOWED_HOSTS", None)
+
+
+def switch_mode(args: list[str]) -> int:
+    values = parse_env(ENV_PATH.read_text()) if ENV_PATH.exists() else {}
+    before = values.get("PUBLIC_BASE_URL", DEFAULTS["PUBLIC_BASE_URL"])
+    match args:
+        case ["webhook", base_url]:
+            try:
+                use_webhook(values, base_url)
+            except ValueError as exc:
+                print(exc)
+                return 1
+        case ["polling"]:
+            use_polling(values)
+        case _:
+            print("Usage: setup.py webhook https://your-domain | setup.py polling")
+            return 1
+    write_env(values)
+    after = values["PUBLIC_BASE_URL"]
+    print(f"Saved {ENV_PATH.name}: Telegram mode {values['TELEGRAM_MODE']}, address {after}.")
+    if values["TELEGRAM_MODE"] == "webhook":
+        print(f"Serve {after} over HTTPS with a reverse proxy (e.g. Caddy) to 127.0.0.1:8000.")
+    if values.get("GOOGLE_CLIENT_ID") and after != before:
+        print(
+            "In Google Cloud, change the OAuth client's authorised redirect URI to\n"
+            f"  {after}/google/callback\nthen send /connect to your bot again."
+        )
+    return 0
+
+
 def main() -> int:
+    if sys.argv[1:]:
+        return switch_mode(sys.argv[1:])
     print("DayPilot setup. Press Enter to keep the value in [brackets].")
     values = parse_env(ENV_PATH.read_text()) if ENV_PATH.exists() else {}
     try:

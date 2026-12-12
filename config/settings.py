@@ -92,6 +92,8 @@ DAILY_SPEND_LIMIT_USD = env.float("DAILY_SPEND_LIMIT_USD", default=1.0)
 # Telegram
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default="")
 TELEGRAM_WEBHOOK_SECRET = env("TELEGRAM_WEBHOOK_SECRET", default="")
+# "polling" (no public URL needed) or "webhook"; switch with ./daypilot webhook / polling.
+TELEGRAM_MODE = env("TELEGRAM_MODE", default="polling")
 # Telegram user ids allowed to use the bot; everyone else is refused.
 TELEGRAM_ALLOWED_USER_IDS = [int(i) for i in env.list("TELEGRAM_ALLOWED_USER_IDS", default=[])]
 

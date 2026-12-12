@@ -6,6 +6,7 @@ from unittest import mock
 
 import pytest
 from django.contrib.auth.models import User
+from django.core.management import CommandError, call_command
 from django.test import Client
 from django.utils import timezone
 
@@ -266,3 +267,52 @@ def test_result_messages_name_what_happened(owner: User) -> None:
     action.status, action.error = ProposedAction.Status.FAILED, "Gmail access wasn't granted"
     assert "didn't work" in notify.action_result(action)
     assert "Gmail access" in notify.action_result(action)
+
+
+def test_webhook_command_registers_the_public_address(telegram: FakeTelegram, settings) -> None:
+    settings.PUBLIC_BASE_URL = "https://daypilot.example.com"
+
+    call_command("telegram_webhook")
+
+    assert telegram.sent("setWebhook") == [
+        {
+            "url": "https://daypilot.example.com/telegram/webhook",
+            "secret_token": "s3cret",
+            "allowed_updates": ["message", "callback_query"],
+        }
+    ]
+    assert telegram.sent("setMyCommands")  # the command menu works in webhook mode too
+
+
+def test_poller_refuses_to_start_in_webhook_mode(telegram: FakeTelegram, settings) -> None:
+    settings.TELEGRAM_BOT_TOKEN = "123:abc"
+    settings.TELEGRAM_MODE = "webhook"
+
+    with pytest.raises(CommandError, match="polling"):
+        call_command("telegram_poll")
+
+    assert telegram.calls == []  # deleteWebhook would have cut the server off
+
+
+def test_doctor_checks_the_webhook_telegram_has(settings) -> None:
+    from agent.management.commands import doctor
+
+    settings.TELEGRAM_BOT_TOKEN = "123:abc"
+    settings.TELEGRAM_ALLOWED_USER_IDS = [OWNER]
+    settings.TELEGRAM_MODE = "webhook"
+    settings.PUBLIC_BASE_URL = "https://daypilot.example.com"
+    expected = "https://daypilot.example.com/telegram/webhook"
+
+    def bot_api(info: dict[str, Any]) -> Any:
+        replies = {"getMe": {"username": "daypilot_bot"}, "getWebhookInfo": info}
+        return mock.patch("bot.client.call", lambda method, _: replies[method])
+
+    with bot_api({"url": expected}):
+        assert doctor._telegram().endswith(f"webhook at {expected}")
+    with bot_api({"url": ""}), pytest.raises(doctor.Problem, match="not set"):
+        doctor._telegram()
+    with (
+        bot_api({"url": expected, "last_error_message": "Connection refused"}),
+        pytest.raises(doctor.Problem, match="Connection refused"),
+    ):
+        doctor._telegram()

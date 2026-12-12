@@ -74,7 +74,19 @@ def _telegram() -> str:
     me = telegram.call("getMe", {})
     if not settings.TELEGRAM_ALLOWED_USER_IDS:
         raise Problem(f"@{me['username']} works, but nobody is allowed to use it; run setup")
-    return f"@{me['username']}, {len(settings.TELEGRAM_ALLOWED_USER_IDS)} allowed user(s)"
+    detail = f"@{me['username']}, {len(settings.TELEGRAM_ALLOWED_USER_IDS)} allowed user(s)"
+    if settings.TELEGRAM_MODE != "webhook":
+        return f"{detail}, polling"
+    info = telegram.call("getWebhookInfo", {})
+    expected = settings.PUBLIC_BASE_URL.rstrip("/") + "/telegram/webhook"
+    if info.get("url") != expected:
+        raise Problem(
+            f"webhook is {info.get('url') or 'not set'}, expected {expected}; "
+            "run ./daypilot webhook " + settings.PUBLIC_BASE_URL
+        )
+    if error := info.get("last_error_message"):
+        raise Problem(f"Telegram can't reach {expected}: {error}; check your HTTPS proxy")
+    return f"{detail}, webhook at {expected}"
 
 
 def _timezone() -> str:

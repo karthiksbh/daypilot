@@ -123,6 +123,7 @@ Telegram and Google are free.
 | `./daypilot stats [--days 7]` | Messages handled, success rate, response time, cost, approvals |
 | `./daypilot evals [--only email]` | Run the eval suite against Claude (asks before spending; about $0.50 for all 50 cases) |
 | `./daypilot crash-test` | Kill workers at random mid-work and check nothing doubled (free) |
+| `./daypilot webhook https://…` · `polling` | Receive Telegram messages on a server, or go back to polling (see [Running on a server](#running-on-a-server)) |
 | `./daypilot update` | Pull the latest version and restart |
 | `./daypilot setup` | Change keys, allowed users, timezone or Google |
 
@@ -145,19 +146,18 @@ Telegram and Google are free.
 
 To run it on an always-on machine instead of your laptop:
 
-1. Give the server an HTTPS address, with a reverse proxy such as Caddy in front of port 8000.
-2. Set `PUBLIC_BASE_URL=https://your-domain` and a long random `TELEGRAM_WEBHOOK_SECRET` in `.env`.
-3. Change the Google redirect URI to `https://your-domain/google/callback`.
-4. Switch from polling to a webhook:
+1. Give the server an HTTPS address, with a reverse proxy such as Caddy in front of `127.0.0.1:8000`.
+2. Switch Telegram from polling to a webhook:
 
 ```bash
-docker compose up -d --scale telegram=0
-docker compose exec web python manage.py telegram_webhook https://your-domain
+./daypilot webhook https://your-domain
 ```
 
-The development web server is fine on localhost. For a public server, put it behind the proxy and keep `DEBUG` off (the default).
+This sets `PUBLIC_BASE_URL`, `ALLOWED_HOSTS` and a random `TELEGRAM_WEBHOOK_SECRET` in `.env`, turns `DEBUG` off, stops the polling service, restarts DayPilot and registers the webhook with Telegram. `./daypilot doctor` then confirms Telegram can reach it.
 
-**Roadmap:** `./daypilot webhook https://your-domain` / `./daypilot polling` to switch modes in one command (setting `ALLOWED_HOSTS`, `PUBLIC_BASE_URL` and the secret automatically).
+3. If you use Google, change the redirect URI in Google Cloud to `https://your-domain/google/callback` and send `/connect` again (the command reminds you).
+
+`./daypilot polling` switches back to polling on localhost. The development web server is fine behind the proxy for personal use.
 
 ---
 
@@ -274,7 +274,7 @@ Workers deliberately pick up the same unfinished runs, like a redelivered task o
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `uv sync`, `docker compose up -d db redis`, `uv run pytest`. CI runs lint, a migration check and 125 tests; Claude, Telegram and Google are faked at the HTTP boundary.
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: `uv sync`, `docker compose up -d db redis`, `uv run pytest`. CI runs lint, a migration check and 133 tests; Claude, Telegram and Google are faked at the HTTP boundary.
 
 ## Limitations
 
