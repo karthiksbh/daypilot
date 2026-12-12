@@ -15,7 +15,7 @@ DayPilot:  Here's a draft offering Tue 8 Dec 11:00 or Wed 9 Dec 15:00 (IST).
            [Send] [Save draft] [Discard]
 ```
 
-<!-- Add a 20-second demo GIF here: message → proposal → tap Approve → event in Google Calendar. -->
+![DayPilot demo: blocking time in Google Calendar, summarising unread email and sending an approved reply](docs/demo.gif)
 
 ## Features
 
