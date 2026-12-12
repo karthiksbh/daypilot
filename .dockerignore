@@ -1,0 +1,10 @@
+# Never bake secrets or local environments into the image.
+.env
+.venv/
+.git/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+evals/results/
+celerybeat-schedule*

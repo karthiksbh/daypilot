@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# DayPilot control script. Run ./daypilot with no arguments for help.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# Containers run as you, so files they write (.env, eval results) stay yours.
+export DAYPILOT_UID="$(id -u)" DAYPILOT_GID="$(id -g)"
+
+host_timezone() {
+  timedatectl show -p Timezone --value 2>/dev/null \
+    || cat /etc/timezone 2>/dev/null \
+    || readlink /etc/localtime 2>/dev/null | sed 's|.*/zoneinfo/||' \
+    || echo UTC
+}
+
+require_env() {
+  [[ -f .env ]] || { echo "No .env yet. Run ./daypilot setup first."; exit 1; }
+}
+
+require_running() {
+  docker compose ps --status running --services 2>/dev/null | grep -qx web \
+    || { echo "DayPilot isn't running. Run ./daypilot start first."; exit 1; }
+}
+
+case "${1:-help}" in
+  setup)
+    echo "Building DayPilot (the first time takes a minute or two)…"
+    docker compose build --quiet web
+    docker compose run --rm --no-deps -e DAYPILOT_HOST_TZ="$(host_timezone)" web python scripts/setup.py
+    ;;
+  start)
+    require_env
+    docker compose up -d --build
+    echo "DayPilot is running. Message your bot on Telegram."
+    echo "Check everything with: ./daypilot doctor"
+    ;;
+  stop)
+    docker compose down
+    ;;
+  restart)
+    require_env
+    docker compose up -d --build --force-recreate
+    ;;
+  status)
+    docker compose ps
+    ;;
+  logs)
+    shift
+    docker compose logs -f --tail=100 "$@"
+    ;;
+  doctor)
+    require_running
+    docker compose exec web python manage.py doctor
+    ;;
+  chat)
+    shift
+    require_running
+    docker compose exec web python manage.py chat "$@"
+    ;;
+  evals)
+    shift
+    require_running
+    docker compose exec web python manage.py run_evals "$@"
+    ;;
+  stats)
+    shift
+    require_running
+    docker compose exec web python manage.py stats "$@"
+    ;;
+  crash-test)
+    shift
+    require_running
+    docker compose exec web python manage.py crash_test "$@"
+    ;;
+  update)
+    git pull --ff-only
+    docker compose up -d --build
+    ;;
+  *)
+    cat <<'USAGE'
+Usage: ./daypilot <command>
+
+  setup     Interactive setup: API keys, Telegram bot, timezone, Google (re-runnable)
+  start     Start DayPilot in the background (survives reboots)
+  stop      Stop it
+  restart   Rebuild and restart, e.g. after editing .env
+  status    Show running services
+  logs      Follow logs; optionally one service: ./daypilot logs worker
+  doctor    Check that every piece is configured and reachable
+  chat      Talk to the agent from the terminal: ./daypilot chat "plan my day"
+  evals     Run the eval suite (costs API credits): ./daypilot evals --only email
+  stats     Usage report: messages, success rate, cost, approvals (--days 7)
+  crash-test  Kill workers at random mid-work; verify no duplicates or lost work (free)
+  update    Pull the latest version and restart
+USAGE
+    ;;
+esac

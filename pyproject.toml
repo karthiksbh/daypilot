@@ -1,0 +1,43 @@
+[project]
+name = "daypilot"
+version = "0.1.0"
+description = "An agent that tracks your commitments, plans your day and acts only with your approval."
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=2.14.0",
+    "celery[redis]>=5.7.0",
+    "cryptography>=50.0.2",
+    "django~=5.2",
+    "django-environ>=0.14.0",
+    "djangorestframework>=3.18.3",
+    "psycopg[binary]>=3.3.9",
+    "pydantic>=2.14.4",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-django>=4.14.0",
+    "ruff>=0.17.6",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["*/migrations/*"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "B", "UP", "C4", "SIM", "S", "DTZ", "DJ", "T20", "G"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S105", "S106"]  # fixtures use throwaway passwords and secrets
+"scripts/*" = ["T201"]  # interactive CLI: print is the interface
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["test_*.py"]
+addopts = "-q"
