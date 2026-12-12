@@ -50,7 +50,7 @@ TEMPLATE: Final = [
     ("# Timezone for new users (each user can change theirs with /timezone).", None),
     ("", "DEFAULT_TIMEZONE"),
     ("", None),
-    ("# Google OAuth client (optional; see README > Connect Google).", None),
+    ("# Google OAuth client (optional; see README > Connecting Google).", None),
     ("", "GOOGLE_CLIENT_ID"),
     ("", "GOOGLE_CLIENT_SECRET"),
     ("", "PUBLIC_BASE_URL"),
@@ -248,7 +248,7 @@ def setup_google(values: dict[str, str]) -> None:
     section("4/4 Google Calendar and Gmail (optional)")
     print(
         "This needs a free Google Cloud OAuth client; the README walks through it in about\n"
-        "5 minutes (README > Connect Google). Press Enter to skip; DayPilot then uses its own\n"
+        "5 minutes (README > Connecting Google). Press Enter to skip; DayPilot then uses its own\n"
         "built-in calendar and you can add Google later by running setup again."
     )
     client_id = ask("OAuth client ID", values.get("GOOGLE_CLIENT_ID", ""))
