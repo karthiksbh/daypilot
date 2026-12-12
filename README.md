@@ -1,5 +1,7 @@
 # DayPilot
 
+[![CI](https://github.com/karthiksbh/daypilot/actions/workflows/ci.yml/badge.svg)](https://github.com/karthiksbh/daypilot/actions/workflows/ci.yml)
+
 **Your own AI assistant on Telegram that tracks what you've committed to, plans your day in Google Calendar, and drafts your emails, and never acts without your approval.**
 
 Self-hosted and open source: it runs on your computer, with your own Telegram bot, your own Claude API key and your own Google account.
@@ -119,6 +121,7 @@ Telegram and Google are free.
 | `./daypilot doctor` | Check the database, workers, Claude, Telegram and Google |
 | `./daypilot chat "…"` | Talk to the agent from the terminal |
 | `./daypilot stats [--days 7]` | Messages handled, success rate, response time, cost, approvals |
+| `./daypilot evals [--only email]` | Run the eval suite against Claude (asks before spending; about $0.50 for all 50 cases) |
 | `./daypilot crash-test` | Kill workers at random mid-work and check nothing doubled (free) |
 | `./daypilot update` | Pull the latest version and restart |
 | `./daypilot setup` | Change keys, allowed users, timezone or Google |
